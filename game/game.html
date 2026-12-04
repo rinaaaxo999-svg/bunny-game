@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bunny Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #111; font-family: system-ui, -apple-system, sans-serif; }
+    #game-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; background: #dfeaf5; touch-action: none; }
+    #sky-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+    .star { position: fixed; background: #fff; border-radius: 50%; pointer-events: none; z-index: 6; opacity: 0; transition: opacity 2s ease; animation: twinkle 2s ease-in-out infinite alternate; }
+    .star.visible { opacity: 1; }
+    @keyframes twinkle { 0% { opacity: 0.3; transform: scale(0.8); } 100% { opacity: 1; transform: scale(1.2); } }
+    .raindrop { position: fixed; width: 2px; background: linear-gradient(to bottom, transparent, rgba(180,200,255,0.6)); pointer-events: none; z-index: 7; opacity: 0; transition: opacity 1s; }
+    .raindrop.falling { opacity: 1; animation: fall linear infinite; }
+    @keyframes fall { 0% { transform: translateY(-100px); } 100% { transform: translateY(100vh); } }
+    #fog-overlay { position: fixed; inset: 0; background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0) 100%); background-size: 200% 100%; pointer-events: none; z-index: 8; opacity: 0; transition: opacity 3s ease; animation: fogMove 8s linear infinite; }
+    #fog-overlay.active { opacity: 1; }
+    @keyframes fogMove { 0% { background-position: 0% 0%; } 100% { background-position: 200% 0%; } }
+    .ui-btn { position: fixed; width: 65px; height: 65px; background: rgba(255,255,255,0.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.5); border-radius: 50%; cursor: pointer; z-index: 10; display: flex; align-items: center; justify-content: center; transition: transform 0.2s; padding: 8px; }
+    .ui-btn:active { transform: scale(0.9); }
+    .ui-btn img { width: 100%; height: 100%; object-fit: contain; }
+    #back-btn { top: 15px; left: 15px; }
+    #pause-btn { top: 15px; right: 15px; }
+    #score { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 28px; font-weight: 700; text-shadow: 0 2px 6px rgba(0,0,0,0.3); z-index: 10; pointer-events: none; }
+    #best-score { position: fixed; top: 55px; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,0.8); font-size: 14px; text-shadow: 0 1px 4px rgba(0,0,0,0.3); z-index: 10; pointer-events: none; }
+    .overlay { position: fixed; inset: 0; background: rgba(180,160,200,0.75); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 20px; z-index: 20; }
+    .overlay.active { display: flex; }
+    .overlay-title { color: #fff; font-size: 42px; font-weight: 700; text-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+    .overlay-btn { background: rgba(255,255,255,0.3); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.5); border-radius: 999px; color: #fff; font-size: 22px; font-weight: 700; padding: 14px 40px; cursor: pointer; transition: transform 0.2s; text-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+    .overlay-btn:active { transform: scale(0.95); }
+    #final-score, #final-best { color: #fff; font-size: 22px; text-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+    #final-best { font-size: 16px; opacity: 0.8; margin-top: -10px; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="sky-overlay"></div>
+  <div id="fog-overlay"></div>
+  <button id="back-btn" class="ui-btn"><img src="assets/icon-back.png" alt="Назад" onerror="this.parentNode.innerHTML='⬅️';"></button>
+  <button id="pause-btn" class="ui-btn"><img src="assets/icon-pause.png" alt="Пауза" onerror="this.parentNode.innerHTML='⏸️';"></button>
+  <div id="score">0</div>
+  <div id="best-score">рекорд: 0</div>
+  <div id="pause-screen" class="overlay">
+    <div class="overlay-title">пауза</div>
+    <button id="resume-btn" class="overlay-btn">продолжить</button>
+    <button id="pause-menu-btn" class="overlay-btn">в меню</button>
+  </div>
+  <div id="gameover-screen" class="overlay">
+    <div class="overlay-title">ой!</div>
+    <div id="final-score">счёт: 0</div>
+    <div id="final-best">рекорд: 0</div>
+    <button id="restart-btn" class="overlay-btn">заново</button>
+    <button id="gameover-menu-btn" class="overlay-btn">в меню</button>
+  </div>
+  <audio id="game-music" src="../audio/music.m4a" loop></audio>
+  <audio id="click-sound" src="../audio/click.wav"></audio>
+
+  <script>
+    const images = { bg: new Image(), run1: new Image(), run2: new Image(), carrotSmall: new Image(), carrotMedium: new Image(), carrotLarge: new Image() };
+    images.bg.src = "assets/bg-game.png";
+    images.run1.src = "assets/bunny-run-1.png";
+    images.run2.src = "assets/bunny-run-2.png";
+    images.carrotSmall.src = "assets/carrot-small.png";
+    images.carrotMedium.src = "assets/carrot-medium.png";
+    images.carrotLarge.src = "assets/carrot-large.png";
+
+    const canvas = document.getElementById("game-canvas");
+    const ctx = canvas.getContext("2d");
+    let W = window.innerWidth, H = window.innerHeight;
+    canvas.width = W; canvas.height = H;
+    window.addEventListener("resize", () => { W = window.innerWidth; H = window.innerHeight; canvas.width = W; canvas.height = H; groundY = H * 0.8; });
+
+    let running = false, paused = false, gameOver = false;
+    let score = 0, speed = 5, groundY = H * 0.8;
+    let bgOffset = 0;
+
+    // РЕКОРД (сохраняется в памяти телефона)
+    let bestScore = parseInt(localStorage.getItem("bunnyBest") || "0");
+    document.getElementById("best-score").textContent = "рекорд: " + bestScore;
+
+    const skyOverlay = document.getElementById("sky-overlay");
+    const fogOverlay = document.getElementById("fog-overlay");
+
+    // БЫСТРЫЙ ЦИКЛ: день 10с, закат 8с, ночь 10с, рассвет 7с = 35с всего
+    const DAY_LENGTH = 10, SUNSET_LENGTH = 8, NIGHT_LENGTH = 10, SUNRISE_LENGTH = 7;
+    const FULL_CYCLE = DAY_LENGTH + SUNSET_LENGTH + NIGHT_LENGTH + SUNRISE_LENGTH;
+    let cycleStartTime = performance.now();
+    let isNight = false, weatherTimer = 0, currentWeather = null;
+
+    function updateDayNight() {
+      const elapsed = (performance.now() - cycleStartTime) / 1000;
+      const cycleTime = elapsed % FULL_CYCLE;
+
+      if (cycleTime < DAY_LENGTH) {
+        skyOverlay.style.background = "rgba(255,255,255,0)";
+        isNight = false;
+      } else if (cycleTime < DAY_LENGTH + SUNSET_LENGTH) {
+        const phase = (cycleTime - DAY_LENGTH) / SUNSET_LENGTH;
+        skyOverlay.style.background = `rgba(255,90,30,${phase * 0.55})`;
+        isNight = false;
+      } else if (cycleTime < DAY_LENGTH + SUNSET_LENGTH + NIGHT_LENGTH) {
+        const phase = (cycleTime - DAY_LENGTH - SUNSET_LENGTH) / NIGHT_LENGTH;
+        let alpha;
+        if (phase < 0.15) alpha = (phase / 0.15) * 0.85;
+        else if (phase > 0.85) alpha = ((1 - phase) / 0.15) * 0.85;
+        else alpha = 0.85;
+        skyOverlay.style.background = `rgba(8,8,45,${alpha})`;
+        isNight = true;
+      } else {
+        const phase = (cycleTime - DAY_LENGTH - SUNSET_LENGTH - NIGHT_LENGTH) / SUNRISE_LENGTH;
+        skyOverlay.style.background = `rgba(255,120,150,${(1 - phase) * 0.55})`;
+        isNight = false;
+      }
+
+      document.querySelectorAll(".star").forEach(star => { star.classList.toggle("visible", isNight); });
+
+      weatherTimer++;
+      if (weatherTimer > 600 && !currentWeather) {
+        if (Math.random() < 0.3) {
+          currentWeather = Math.random() < 0.5 ? "rain" : "fog";
+          weatherTimer = 0;
+          if (currentWeather === "rain") startRain();
+          else fogOverlay.classList.add("active");
+        }
+      } else if (currentWeather && weatherTimer > 300) {
+        if (currentWeather === "rain") stopRain();
+        else fogOverlay.classList.remove("active");
+        currentWeather = null; weatherTimer = 0;
+      }
+    }
+
+    function createStars() {
+      for (let i = 0; i < 40; i++) {
+        const star = document.createElement("div");
+        star.className = "star";
+        const size = Math.random() * 3 + 1;
+        star.style.width = size + "px"; star.style.height = size + "px";
+        star.style.left = Math.random() * 100 + "%"; star.style.top = Math.random() * 50 + "%";
+        star.style.animationDelay = Math.random() * 2 + "s";
+        document.body.appendChild(star);
+      }
+    }
+    createStars();
+
+    const raindrops = [];
+    function createRaindrops() {
+      for (let i = 0; i < 100; i++) {
+        const drop = document.createElement("div");
+        drop.className = "raindrop";
+        drop.style.left = Math.random() * 100 + "%";
+        drop.style.height = Math.random() * 20 + 10 + "px";
+        drop.style.animationDuration = Math.random() * 0.5 + 0.5 + "s";
+        drop.style.animationDelay = Math.random() * 2 + "s";
+        document.body.appendChild(drop);
+        raindrops.push(drop);
+      }
+    }
+    createRaindrops();
+    function startRain() { raindrops.forEach(d => d.classList.add("falling")); }
+    function stopRain() { raindrops.forEach(d => d.classList.remove("falling")); }
+
+    const bunny = { x: W * 0.15, y: groundY, w: 90, h: 70, vy: 0, jumping: false, animFrame: 0, animTimer: 0 };
+    const GRAVITY = 0.7, JUMP_POWER = -17;
+    function jump() {
+      if (!bunny.jumping && running && !paused && !gameOver) { bunny.vy = JUMP_POWER; bunny.jumping = true; }
+    }
+
+    const carrots = [];
+    const CARROT_TYPES = [
+      { img: images.carrotSmall, w: 40, h: 50 },
+      { img: images.carrotMedium, w: 55, h: 75 },
+      { img: images.carrotLarge, w: 60, h: 85 },
+    ];
+    let spawnTimer = 0, spawnInterval = 90;
+    function spawnCarrot() {
+      const type = CARROT_TYPES[Math.floor(Math.random() * CARROT_TYPES.length)];
+      carrots.push({ x: W + 50, y: groundY + bunny.h - type.h, w: type.w, h: type.h, img: type.img });
+    }
+
+    function update() {
+      if (!running || paused || gameOver) return;
+      bgOffset -= speed;
+      if (bgOffset <= -W) bgOffset = 0;
+      bunny.vy += GRAVITY; bunny.y += bunny.vy;
+      if (bunny.y >= groundY) { bunny.y = groundY; bunny.vy = 0; bunny.jumping = false; }
+      if (!bunny.jumping) { bunny.animTimer++; if (bunny.animTimer > 6) { bunny.animFrame = 1 - bunny.animFrame; bunny.animTimer = 0; } }
+      spawnTimer++;
+      if (spawnTimer >= spawnInterval) { spawnTimer = 0; spawnCarrot(); spawnInterval = 60 + Math.random() * 80; }
+      for (let i = carrots.length - 1; i >= 0; i--) {
+        const c = carrots[i]; c.x -= speed;
+        const bx = bunny.x + 15, by = bunny.y + 10, bw = bunny.w - 30, bh = bunny.h - 20;
+        const cx = c.x + 8, cy = c.y + 8, cw = c.w - 16, ch = c.h - 16;
+        if (bx < cx + cw && bx + bw > cx && by < cy + ch && by + bh > cy) endGame();
+        if (c.x + c.w < 0) carrots.splice(i, 1);
+      }
+      score++;
+      if (score % 300 === 0 && speed < 14) speed += 0.5;
+      document.getElementById("score").textContent = Math.floor(score / 10);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      ctx.drawImage(images.bg, bgOffset, 0, W, H);
+      ctx.drawImage(images.bg, bgOffset + W, 0, W, H);
+      for (const c of carrots) ctx.drawImage(c.img, c.x, c.y, c.w, c.h);
+      if (bunny.jumping) ctx.drawImage(images.run2, bunny.x, bunny.y, bunny.w, bunny.h);
+      else ctx.drawImage(bunny.animFrame === 0 ? images.run1 : images.run2, bunny.x, bunny.y, bunny.w, bunny.h);
+    }
+
+    function loop() { updateDayNight(); update(); draw(); requestAnimationFrame(loop); }
+
+    function startGame() {
+      carrots.length = 0; score = 0; speed = 5; spawnTimer = 0; bgOffset = 0;
+      cycleStartTime = performance.now();
+      weatherTimer = 0; currentWeather = null;
+      fogOverlay.classList.remove("active"); stopRain();
+      bunny.y = groundY; bunny.vy = 0; bunny.jumping = false;
+      gameOver = false; paused = false; running = true;
+      document.getElementById("gameover-screen").classList.remove("active");
+      document.getElementById("pause-screen").classList.remove("active");
+      gameMusic.play().catch(() => {});
+    }
+
+    function endGame() {
+      gameOver = true; running = false; gameMusic.pause();
+      const finalScore = Math.floor(score / 10);
+      // Сохраняем рекорд если побили
+      if (finalScore > bestScore) {
+        bestScore = finalScore;
+        localStorage.setItem("bunnyBest", bestScore);
+        document.getElementById("best-score").textContent = "рекорд: " + bestScore;
+      }
+      document.getElementById("final-score").textContent = "счёт: " + finalScore;
+      document.getElementById("final-best").textContent = "рекорд: " + bestScore;
+      document.getElementById("gameover-screen").classList.add("active");
+      playClick();
+    }
+
+    function togglePause() {
+      if (!running && !paused) return;
+      paused = !paused;
+      if (paused) { gameMusic.pause(); document.getElementById("pause-screen").classList.add("active"); }
+      else { gameMusic.play().catch(() => {}); document.getElementById("pause-screen").classList.remove("active"); }
+      playClick();
+    }
+
+    const gameMusic = document.getElementById("game-music");
+    const clickSound = document.getElementById("click-sound");
+    function playClick() { if (clickSound) { clickSound.currentTime = 0; clickSound.play().catch(() => {}); } }
+
+    canvas.addEventListener("pointerdown", jump);
+    document.getElementById("pause-btn").addEventListener("click", togglePause);
+    document.getElementById("resume-btn").addEventListener("click", togglePause);
+    document.getElementById("restart-btn").addEventListener("click", startGame);
+    document.getElementById("back-btn").addEventListener("click", () => { playClick(); window.location.href = "../index.html"; });
+    document.getElementById("pause-menu-btn").addEventListener("click", () => { playClick(); window.location.href = "../index.html"; });
+    document.getElementById("gameover-menu-btn").addEventListener("click", () => { playClick(); window.location.href = "../index.html"; });
+
+    let loaded = 0;
+    const total = Object.keys(images).length;
+    for (const key in images) {
+      images[key].onload = () => { loaded++; if (loaded === total) startGame(); };
+      images[key].onerror = () => { loaded++; if (loaded === total) startGame(); };
+    }
+    loop();
+  </script>
+</body>
+</html>

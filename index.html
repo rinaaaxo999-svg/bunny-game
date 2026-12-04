@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bunny Game</title>
+  <link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #111; font-family: 'Comfortaa', system-ui, sans-serif; }
+    
+    .screen { position: fixed; inset: 0; width: 100vw; height: 100vh; display: none; align-items: center; justify-content: center; background-position: center; background-size: cover; background-repeat: no-repeat; }
+    .screen.active { display: flex; flex-direction: column; }
+    
+    #menu-screen {
+      background-image: url("assets/bg-menu.png");
+      gap: 6px;
+      padding: 15px;
+      position: relative;
+      overflow: hidden;
+    }
+    #menu-screen::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, 
+        rgba(255,180,210,0.28) 0%, 
+        rgba(210,190,255,0.28) 25%, 
+        rgba(180,210,255,0.28) 50%, 
+        rgba(255,210,190,0.28) 75%, 
+        rgba(255,180,210,0.28) 100%);
+      background-size: 300% 300%;
+      animation: gradientShift 15s ease infinite;
+      pointer-events: none;
+      z-index: 1;
+    }
+    @keyframes gradientShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    
+    .logo-img { width: 70%; max-width: 280px; margin-bottom: 0; z-index: 2; filter: drop-shadow(0px 4px 8px rgba(0,0,0,0.1)); }
+    .bunny-img { 
+      width: 50%; max-width: 220px; margin-bottom: 0; 
+      filter: drop-shadow(0px 10px 15px rgba(0,0,0,0.1)); 
+      z-index: 2; animation: breathe 3s ease-in-out infinite; 
+    }
+    @keyframes breathe {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+    
+    .play-btn-img {
+      background: none; border: none; padding: 0; width: 220px; cursor: pointer;
+      transition: transform 0.15s ease; z-index: 2; margin-top: 0;
+      filter: drop-shadow(0 8px 16px rgba(0,0,0,0.15));
+      animation: pulse 2.5s ease-in-out infinite;
+    }
+    .play-btn-img:active { transform: scale(0.95) !important; }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); }
+    }
+    
+    #game-screen { background-image: url("game/assets/bg-game.png"); }
+    .hint-badge { position: fixed; bottom: 24px; padding: 10px 18px; border-radius: 999px; background: rgba(0,0,0,0.55); color: #fff; font-size: 14px; }
+    
+    /* --- ИКОНКИ 65px --- */
+    .icon-btn {
+      position: fixed; width: 65px; height: 65px;
+      background: rgba(255,255,255,0.2);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.4);
+      border-radius: 50%; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s ease; z-index: 10;
+    }
+    .icon-btn:active { transform: scale(0.9); }
+    .icon-btn img { width: 60%; height: 60%; object-fit: contain; }
+    #sound-btn { top: clamp(10px, 3vh, 20px); right: clamp(10px, 3vw, 20px); }
+    #settings-btn { top: clamp(10px, 3vh, 20px); left: clamp(10px, 3vw, 20px); }
+    
+    .info-btn-img {
+      position: fixed; bottom: clamp(60px, 12vh, 100px); right: clamp(10px, 3vw, 20px);
+      width: 65px; height: 65px; background: none; border: none; padding: 0;
+      cursor: pointer; z-index: 10; transition: transform 0.2s;
+      filter: drop-shadow(0 4px 8px rgba(0,0,0,0.1));
+    }
+    .info-btn-img:active { transform: scale(0.9); }
+    
+    #toggle-carrot-btn {
+      position: fixed; bottom: clamp(60px, 12vh, 100px); left: clamp(10px, 3vw, 20px);
+      width: 80px; height: 80px;
+      background: rgba(255,255,255,0.2);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.4);
+      border-radius: 50%; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      z-index: 10; transition: transform 0.2s;
+      filter: drop-shadow(0 4px 12px rgba(0,0,0,0.15));
+    }
+    #toggle-carrot-btn:active { transform: scale(0.9); }
+    #toggle-carrot-btn img { width: 65%; height: 65%; object-fit: contain; }
+    
+    #bouncing-carrot {
+      position: absolute; width: 60px; height: 60px; cursor: grab; z-index: 50; touch-action: none;
+      filter: drop-shadow(0 8px 16px rgba(0,0,0,0.2));
+    }
+    #bouncing-carrot:active { cursor: grabbing; }
+    #bouncing-carrot img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+    
+    #info-text {
+      position: fixed; bottom: clamp(130px, 20vh, 170px); right: clamp(12px, 3.5vw, 22px);
+      color: #ffffff; text-align: right; font-size: 13px; line-height: 1.4; z-index: 10;
+      display: none; text-shadow: 0px 1px 4px rgba(0,0,0,0.35); pointer-events: none;
+    }
+    
+    .bubble {
+      position: absolute; border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.7), rgba(255,255,255,0.15));
+      pointer-events: none; z-index: 1; animation: floatUp linear infinite;
+    }
+    @keyframes floatUp {
+      0% { transform: translateY(100vh) scale(0.3); opacity: 0; }
+      10% { opacity: 1; }
+      90% { opacity: 1; }
+      100% { transform: translateY(-100px) scale(1); opacity: 0; }
+    }
+
+    /* ================= ОКНО НАСТРОЕК ================= */
+    #settings-panel {
+      position: fixed;
+      top: 85px;
+      left: 15px;
+      width: 280px;
+      background: rgba(230, 220, 245, 0.55);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.6);
+      border-radius: 24px;
+      padding: 18px 16px;
+      z-index: 15;
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 8px 32px rgba(150, 130, 180, 0.3);
+      animation: slideDown 0.3s ease;
+    }
+    #settings-panel.open { display: flex; }
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .setting-icon {
+      font-size: 22px;
+      width: 28px;
+      text-align: center;
+      filter: drop-shadow(0 1px 2px rgba(0,0,0,0.15));
+    }
+    .setting-label {
+      flex: 1;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.2);
+      letter-spacing: 0.5px;
+    }
+
+    /* --- Ползунок вибрации --- */
+    .vibe-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 130px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.4);
+      outline: none;
+      border: 1px solid rgba(255,255,255,0.5);
+    }
+    .vibe-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fff, #d8d0e8);
+      border: 1px solid rgba(255,255,255,0.8);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      cursor: pointer;
+    }
+
+    /* --- Переключатель погоды --- */
+    .toggle-switch {
+      position: relative;
+      width: 48px;
+      height: 26px;
+      background: rgba(255,255,255,0.4);
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.5);
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    .toggle-switch.on {
+      background: rgba(180, 160, 220, 0.7);
+    }
+    .toggle-switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fff, #e0d8ee);
+      border: 1px solid rgba(255,255,255,0.8);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+      transition: transform 0.3s;
+    }
+    .toggle-switch.on::after {
+      transform: translateX(22px);
+    }
+
+    /* --- Кнопки сложности --- */
+    .difficulty-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .diff-btn {
+      flex: 1;
+      padding: 7px 4px;
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,0.5);
+      background: rgba(255,255,255,0.25);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+      transition: all 0.2s;
+      letter-spacing: 0.3px;
+    }
+    .diff-btn:active { transform: scale(0.95); }
+    .diff-btn.active {
+      background: rgba(255,255,255,0.55);
+      border-color: rgba(255,255,255,0.9);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+  </style>
+</head>
+<body>
+  <audio id="menu-music" src="audio/music-menu.m4a" loop></audio>
+  <audio id="game-music" src="audio/music.m4a" loop></audio>
+  <audio id="click-sound" src="audio/click.wav"></audio>
+
+  <section id="menu-screen" class="screen active">
+    <button id="settings-btn" class="icon-btn">
+       <img src="assets/icon-settings.png" alt="Настройки" onerror="this.style.display='none'; this.parentNode.innerHTML='⚙️';">
+    </button>
+    <button id="sound-btn" class="icon-btn">
+       <img src="assets/icon-sound.png" alt="Звук" onerror="this.style.display='none'; this.parentNode.innerHTML='🔊';">
+    </button>
+
+    <!-- ОКНО НАСТРОЕК -->
+     <div id="settings-panel">
+  <div class="setting-row">
+    <span class="setting-label">ВИБРАЦИЯ</span>
+    <input type="range" id="vibe-slider" class="vibe-slider" min="0" max="100" value="50">
+  </div>
+  <div class="setting-row">
+    <span class="setting-label">ОТКЛЮЧИТЬ ПОГОДУ</span>
+    <div id="weather-toggle" class="toggle-switch"></div>
+  </div>
+  <div class="setting-row" style="align-items: flex-start; flex-direction: column; gap: 8px;">
+    <span class="setting-label">СЛОЖНОСТЬ</span>
+    <div class="difficulty-row" style="width: 100%;">
+      <button class="diff-btn" data-diff="easy">ЛЕГКО</button>
+      <button class="diff-btn active" data-diff="normal">НОРМАЛЬНО</button>
+      <button class="diff-btn" data-diff="hard">СЛОЖНО</button>
+    </div>
+  </div>
+</div>
+
+    <img src="assets/logo.png" class="logo-img" alt="Bunny Game" onerror="this.style.display='none';">
+    <img src="assets/bunny.png" class="bunny-img" alt="Кролик" onerror="this.style.display='none';">
+    <button id="play-btn" class="play-btn-img">
+        <img src="assets/btn-play.png" alt="Играть" style="width: 100%; display: block;">
+    </button>
+
+    <div id="info-text">сделано с любовью!!^^<br>tg разработчика<br>@hshhdw</div>
+
+    <button id="info-btn" class="info-btn-img">
+        <img src="assets/btn-info.png" alt="Об игре" style="width: 100%; display: block;">
+    </button>
+
+    <button id="toggle-carrot-btn" title="Убрать морковку">
+        <img src="assets/icon-carrot.png" alt="Морковка" onerror="this.style.display='none'; this.parentNode.innerHTML='🥕';">
+    </button>
+  </section>
+
+  <div id="bouncing-carrot" style="display:none;">
+      <img src="assets/icon-carrot.png" alt="Carrot" onerror="this.style.display='none'; this.parentNode.innerHTML='🥕';">
+  </div>
+
+  <section id="game-screen" class="screen">
+    <div class="hint-badge">Игровой фон загружен — дальше добавим кролика!</div>
+  </section>
+
+  <script>
+    // ================= НАСТРОЙКИ (сохраняются) =================
+    const settings = {
+      vibe: parseInt(localStorage.getItem("bunnyVibe") || "50"),
+      weatherOff: localStorage.getItem("bunnyWeatherOff") === "true",
+      difficulty: localStorage.getItem("bunnyDiff") || "normal",
+    };
+
+    // Применяем настройки к UI
+    const vibeSlider = document.getElementById("vibe-slider");
+    const weatherToggle = document.getElementById("weather-toggle");
+    const diffBtns = document.querySelectorAll(".diff-btn");
+
+    vibeSlider.value = settings.vibe;
+    if (settings.weatherOff) weatherToggle.classList.add("on");
+    diffBtns.forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.diff === settings.difficulty);
+    });
+
+    // Сохранение вибрации
+    vibeSlider.addEventListener("input", () => {
+      settings.vibe = parseInt(vibeSlider.value);
+      localStorage.setItem("bunnyVibe", settings.vibe);
+      // Тестовая вибрация при движении ползунка (если не 0)
+      if (settings.vibe > 0 && navigator.vibrate) {
+        navigator.vibrate(Math.min(settings.vibe / 5, 30));
+      }
+    });
+
+    // Сохранение погоды
+    weatherToggle.addEventListener("click", () => {
+      settings.weatherOff = !settings.weatherOff;
+      weatherToggle.classList.toggle("on", settings.weatherOff);
+      localStorage.setItem("bunnyWeatherOff", settings.weatherOff);
+      playClick();
+    });
+
+    // Сохранение сложности
+    diffBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        settings.difficulty = btn.dataset.diff;
+        localStorage.setItem("bunnyDiff", settings.difficulty);
+        diffBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        playClick();
+      });
+    });
+
+    // ================= ЗВУК КЛИКА =================
+    const clickSound = document.getElementById("click-sound");
+    function playClick() {
+      if (clickSound) {
+        clickSound.currentTime = 0;
+        clickSound.play().catch(() => {});
+      }
+    }
+
+    // Вибрация при клике (если включена)
+    function vibeClick() {
+      if (settings.vibe > 0 && navigator.vibrate) {
+        navigator.vibrate(Math.min(settings.vibe / 5, 30));
+      }
+    }
+
+    const menuScreen = document.getElementById("menu-screen");
+    const gameScreen = document.getElementById("game-screen");
+    const playBtn = document.getElementById("play-btn");
+    const soundBtn = document.getElementById("sound-btn");
+    const menuMusic = document.getElementById("menu-music");
+    const gameMusic = document.getElementById("game-music");
+
+    let isMuted = false;
+    function playMenuMusic() { if (!isMuted && menuMusic.paused) menuMusic.play().catch(() => {}); }
+
+    soundBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      playClick(); vibeClick();
+      isMuted = !isMuted;
+      menuMusic.muted = isMuted; gameMusic.muted = isMuted;
+      const img = soundBtn.querySelector('img');
+      if(img) img.style.opacity = isMuted ? '0.5' : '1';
+      else soundBtn.innerHTML = isMuted ? "🔇" : "🔊";
+      if (!isMuted) playMenuMusic();
+    });
+
+    playBtn.addEventListener("click", () => {
+      playClick(); vibeClick();
+      menuMusic.pause();
+      window.location.href = "game/game.html";
+    });
+    document.body.addEventListener('click', playMenuMusic, { once: true });
+
+    const infoBtn = document.getElementById("info-btn");
+    const infoText = document.getElementById("info-text");
+    infoBtn.addEventListener("click", () => {
+      playClick(); vibeClick();
+      infoText.style.display = (infoText.style.display === "none") ? "block" : "none";
+    });
+
+    // ================= ШЕСТЕРЁНКА (открыть/закрыть настройки) =================
+    const settingsBtn = document.getElementById("settings-btn");
+    const settingsPanel = document.getElementById("settings-panel");
+    settingsBtn.addEventListener("click", () => {
+      playClick(); vibeClick();
+      settingsPanel.classList.toggle("open");
+    });
+
+    // Закрыть настройки при клике вне их
+    document.addEventListener("click", (e) => {
+      if (!settingsPanel.contains(e.target) && e.target !== settingsBtn && !settingsBtn.contains(e.target)) {
+        settingsPanel.classList.remove("open");
+      }
+    });
+
+    document.querySelectorAll('.icon-btn, #toggle-carrot-btn').forEach(btn => {
+      btn.addEventListener('click', () => { playClick(); vibeClick(); });
+    });
+
+    // ================= ПУЗЫРЬКИ =================
+    function createBubbles() {
+      const screen = document.getElementById("menu-screen");
+      for (let i = 0; i < 35; i++) {
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        const size = Math.random() * 12 + 8;
+        bubble.style.width = size + 'px';
+        bubble.style.height = size + 'px';
+        bubble.style.left = Math.random() * 100 + '%';
+        bubble.style.animationDuration = (Math.random() * 10 + 10) + 's';
+        bubble.style.animationDelay = Math.random() * 10 + 's';
+        screen.appendChild(bubble);
+      }
+    }
+    createBubbles();
+
+    // ================= МОРКОВКА =================
+    const carrot = document.getElementById("bouncing-carrot");
+    const toggleCarrotBtn = document.getElementById("toggle-carrot-btn");
+    let carrotVisible = true;
+    let posX = window.innerWidth / 2 - 30;
+    let posY = 100;
+    let velX = 3, velY = 2, isDragging = false;
+    let startX, startY, startMouseX, startMouseY;
+
+    window.addEventListener('load', () => {
+        carrot.style.display = carrotVisible ? 'block' : 'none';
+        carrot.style.left = posX + 'px'; carrot.style.top = posY + 'px';
+        requestAnimationFrame(updatePhysics);
+    });
+    toggleCarrotBtn.addEventListener("click", () => {
+        carrotVisible = !carrotVisible;
+        carrot.style.display = carrotVisible ? 'block' : 'none';
+        if(carrotVisible) { velX = 3; velY = 2; }
+    });
+    function updatePhysics() {
+        if (!isDragging && carrotVisible) {
+            velY += 0.15; posX += velX; posY += velY;
+            if (posX <= 0) { posX = 0; velX *= -0.8; }
+            if (posX >= window.innerWidth - carrot.offsetWidth) { posX = window.innerWidth - carrot.offsetWidth; velX *= -0.8; }
+            if (posY <= 0) { posY = 0; velY *= -0.8; }
+            if (posY >= window.innerHeight - carrot.offsetHeight) { posY = window.innerHeight - carrot.offsetHeight; velY *= -0.8; velX *= 0.95; }
+            if(Math.abs(velX) < 0.1) velX = 0;
+            if(Math.abs(velY) < 0.1 && posY >= window.innerHeight - carrot.offsetHeight - 1) velY = 0;
+            carrot.style.left = posX + 'px'; carrot.style.top = posY + 'px';
+        }
+        requestAnimationFrame(updatePhysics);
+    }
+    carrot.addEventListener('pointerdown', (e) => {
+        if(!carrotVisible) return;
+        isDragging = true; carrot.setPointerCapture(e.pointerId);
+        startX = posX; startY = posY; startMouseX = e.clientX; startMouseY = e.clientY;
+        velX = 0; velY = 0;
+    });
+    carrot.addEventListener('pointermove', (e) => {
+        if (!isDragging) return;
+        posX = startX + (e.clientX - startMouseX); posY = startY + (e.clientY - startMouseY);
+        carrot.style.left = posX + 'px'; carrot.style.top = posY + 'px';
+    });
+    carrot.addEventListener('pointerup', (e) => {
+        isDragging = false;
+        velX = (e.clientX - startMouseX) * 0.15; velY = (e.clientY - startMouseY) * 0.15;
+        carrot.releasePointerCapture(e.pointerId);
+    });
+  </script>
+</body>
+</html>

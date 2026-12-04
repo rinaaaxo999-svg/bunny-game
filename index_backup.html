@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bunny Game</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #111;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+
+    .screen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background-position: center;
+      background-size: cover;
+      background-repeat: no-repeat;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    #menu-screen {
+      background-image: url("assets/bg-menu.png");
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    #game-screen {
+      background-image: url("assets/bg-game.png");
+    }
+
+    .play-btn {
+      padding: 18px 48px;
+      font-size: 24px;
+      font-weight: 700;
+      color: #fff;
+      background: #ff7b54;
+      border: none;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+
+    .play-btn:active {
+      transform: scale(0.96);
+    }
+
+    .sound-btn {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 20;
+      width: 48px;
+      height: 48px;
+      font-size: 22px;
+      background: rgba(255, 255, 255, 0.85);
+      border: none;
+      border-radius: 50%;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      cursor: pointer;
+    }
+
+    .hint-badge {
+      position: fixed;
+      bottom: 24px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.55);
+      color: #fff;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <button id="sound-btn" class="sound-btn" aria-label="Звук">🔊</button>
+
+  <section id="menu-screen" class="screen active">
+    <button id="play-btn" class="play-btn">Играть</button>
+  </section>
+
+  <section id="game-screen" class="screen">
+    <div class="hint-badge">Игровой фон загружен — дальше добавим кролика!</div>
+  </section>
+
+  <audio id="bg-music" src="audio/music.m4a" loop preload="auto"></audio>
+
+  <script>
+    const menuScreen = document.getElementById("menu-screen");
+    const gameScreen = document.getElementById("game-screen");
+    const playBtn = document.getElementById("play-btn");
+    const soundBtn = document.getElementById("sound-btn");
+    const bgMusic = document.getElementById("bg-music");
+
+    let isMuted = false;
+
+    function startMusicIfNeeded() {
+      if (!isMuted && bgMusic.paused) {
+        bgMusic.play().catch(() => {});
+      }
+    }
+
+    soundBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      isMuted = !isMuted;
+      bgMusic.muted = isMuted;
+      soundBtn.textContent = isMuted ? "🔇" : "🔊";
+      if (!isMuted) {
+        startMusicIfNeeded();
+      }
+    });
+
+    playBtn.addEventListener("click", () => {
+      startMusicIfNeeded();
+      menuScreen.classList.remove("active");
+      gameScreen.classList.add("active");
+    });
+  </script>
+</body>
+</html>
